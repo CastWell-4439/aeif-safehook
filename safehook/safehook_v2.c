@@ -569,7 +569,7 @@ static int apply_kernel_sandbox(const char **ro_paths, int n_ro, const char **rw
         if (add_ll_path(ruleset_fd, rw_paths[i], 1, handled_fs) != 0) { close(ruleset_fd); return -1; }
     }
 
-    prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
+    if (prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0) { close(ruleset_fd); return -1; }
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) { close(ruleset_fd); return -1; }
     if (syscall(SYS_landlock_restrict_self, ruleset_fd, 0) != 0) { close(ruleset_fd); return -1; }
     close(ruleset_fd);
@@ -697,6 +697,7 @@ int main(int argc, char **argv) {
     const char *ro_paths[32];
     const char *rw_paths[32];
     int n_ro = 0, n_rw = 0;
+    int no_normalize = 0;
     char *manifest_buf = NULL;
 
     int cmd_idx = -1;
@@ -707,6 +708,8 @@ int main(int argc, char **argv) {
             if (strcmp(argv[i], "typed") == 0) mode_typed = 1;
             else if (strcmp(argv[i], "wrap") == 0) mode_typed = 0;
             else emit_fail_closed("invalid --mode (expected typed|wrap)", "PreToolUse");
+        } else if (strcmp(argv[i], "--no-normalize") == 0) {
+            no_normalize = 1;
         } else if (strcmp(argv[i], "--sandbox") == 0) {
             use_sandbox = 1;
         } else if (strcmp(argv[i], "--private-tmp") == 0) {
@@ -759,6 +762,20 @@ int main(int argc, char **argv) {
     }
     if (cmd_idx < 0 || cmd_idx >= argc) {
         emit_fail_closed("missing target hook command after --", "PreToolUse");
+    }
+
+    /* Ablation-only passthrough mode: identical C kernel confinement without JSON precheck or verdict normalization */
+    if (no_normalize) {
+        char cwd_buf_nn[4096];
+        if (!no_read_cwd && getcwd(cwd_buf_nn, sizeof(cwd_buf_nn)) && n_ro < 32) {
+            ro_paths[n_ro++] = cwd_buf_nn;
+        }
+        if (close_inherited_fds() != 0) _exit(126);
+        if (use_sandbox) {
+            if (apply_kernel_sandbox(ro_paths, n_ro, rw_paths, n_rw, allow_net) != 0) _exit(126);
+        }
+        execvp(argv[cmd_idx], &argv[cmd_idx]);
+        _exit(127);
     }
 
     /* 1. Bounded stdin read */
@@ -849,10 +866,10 @@ int main(int argc, char **argv) {
     if (pid < 0) emit_fail_closed("fork failed", fields->event_name);
 
     if (pid == 0) {
-        setsid(); /* isolate process group for clean SIGKILL on timeout */
-        dup2(p_in[0], STDIN_FILENO);
-        dup2(p_out[1], STDOUT_FILENO);
-        dup2(p_err[1], STDERR_FILENO);
+        if (setsid() < 0) _exit(126); /* isolate process group for clean SIGKILL on timeout */
+        if (dup2(p_in[0], STDIN_FILENO) < 0 || dup2(p_out[1], STDOUT_FILENO) < 0 || dup2(p_err[1], STDERR_FILENO) < 0) {
+            _exit(126);
+        }
         /* Sanitize ALL inherited FDs >= 3 (pipes, writable files, pre-opened sockets) */
         if (close_inherited_fds() != 0) {
             fprintf(stderr, "SafeHook-v2 inherited FD sanitization failed\n");
