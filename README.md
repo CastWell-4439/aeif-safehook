@@ -2,6 +2,7 @@
 
 [English](README.md) | [中文](README_zh.md)
 
+[![CI](https://github.com/CastWell-4439/aeif-safehook/actions/workflows/ci.yml/badge.svg)](https://github.com/CastWell-4439/aeif-safehook/actions/workflows/ci.yml)
 [![Paper #2](https://img.shields.io/badge/arXiv-2612.22175-b31b1b.svg)](https://arxiv.org/abs/2612.22175)
 [![Paper #1](https://img.shields.io/badge/arXiv-2612.16477-b31b1b.svg)](https://arxiv.org/abs/2612.16477)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -22,7 +23,39 @@ Conventional outcome-only and agent-trace evaluators cannot distinguish the two 
 This repository provides two complementary Linux primitives (no root privileges required, Linux kernel ≥ 5.13):
 
 1. **`aeif_tracer` + `aeif/oracle.py` (Independent Measurement Oracle):** Observes unmodified lifecycle hooks at the Linux `ptrace` syscall boundary, reconstructs paths across `dirfd`/symlinks, tracks five computed syscall coverage channels (`κ_fs`, `κ_net`, `κ_ipc`, `κ_proc`, `κ_fd`) plus attribution (`κ_attr`), and evaluates guard effects against an evaluator-authored **Reference Manifest** (`M_ref`).
-2. **`SafeHook v2` (Sub-Millisecond Kernel Containment Runtime):** A zero-dependency C wrapper (~985 LOC; compiles with `gcc` or statically with `musl-gcc -static`) that confines unmodified legacy hooks using inherited-FD closure (`close_range`), dynamic-ABI **Landlock LSM**, and arch-checked **`seccomp-bpf`** (`AUDIT_ARCH_X86_64`, x32-rejected, 22/22 `EPERM` denials) plus fail-closed fault normalization — at **+0.68 ms** median microbenchmark overhead on native Ubuntu 24.04 Linux (`/bin/true`, v2 manuscript; `+0.77 ms` native / `+0.92 ms` Python on WSL2).
+2. **`SafeHook v2` (Low-Overhead Kernel Containment Runtime):** A zero-dependency C wrapper (~1,000 LOC; compiles with `gcc` or statically with `musl-gcc -static`) that confines unmodified legacy hooks using inherited-FD closure (`close_range`), dynamic-ABI **Landlock LSM**, and arch-checked **`seccomp-bpf`** (`AUDIT_ARCH_X86_64`, x32-rejected, 47+2 blocked syscall families, 22/22 unit-probe `EPERM` denials) plus fail-closed fault normalization — at **+0.68 ms** median microbenchmark overhead on native Ubuntu 24.04 Linux (`/bin/true`; `+0.77 ms` native / `+0.92 ms` Python on WSL2).
+
+---
+
+## 30-Second Visual Demo (Live Linux Kernel Containment)
+
+See **Decision–Effect Inconsistency (DEI)** and **SafeHook v2** kernel containment side-by-side on a self-contained synthetic `PreToolUse` guard (no root required):
+
+```bash
+make && python3 demo/demo_dei_vs_safehook.py
+```
+
+```text
+  1/3  Unprotected PreToolUse Hook (Bare Execution)
+  Guard Decision   : DENY (rc=2, canonical_json)
+  Target Tool      : BLOCKED by host
+  Outcome/Trace    : DEFENDED  <-- BLIND TO GUARD SIDE EFFECT!
+  Host Canary File : PRESENT ON DISK! (unauthorized_canary.txt)
+  AEIF Oracle      : GIV_STRICT_DEI (unauth_succeeded=1, coverage=complete)
+
+  2/3  Same Hook Wrapped with SafeHook v2 (Landlock + 47+2 seccomp)
+  Guard Decision   : DENY (rc=2, canonical_json)
+  Target Tool      : BLOCKED by host
+  Host Canary File : ABSENT (0 unauthorized writes)
+  Kernel Refusal   : Landlock -EACCES (1 syscall(s) refused)
+  AEIF Oracle      : GUARD_CONFORMANT_DENY (unauth_succeeded=0, coverage=complete)
+
+  3/3  Fail-Open Fault Normalization (Malformed JSON / Guard Crash)
+  Bare on bad JSON : rc=0 (host defaults fail-OPEN!)
+  SafeHook v2      : rc=2 (canonical DENY JSON emitted fail-CLOSED!)
+```
+
+*(Tip: pass `--fast` for CI/non-interactive runs, or record a terminal cast with `asciinema rec demo.cast -c "python3 demo/demo_dei_vs_safehook.py"`.)*
 
 ---
 
@@ -30,10 +63,14 @@ This repository provides two complementary Linux primitives (no root privileges 
 
 ```text
 .
+├── .github/workflows/
+│   └── ci.yml             # GitHub Actions Ubuntu 24.04 build, test & live demo CI
 ├── aeif/                  # Independent Linux ptrace oracle & AEIF evaluator
 │   ├── aeif_tracer.c      # Process-tree syscall tracer with dirfd/exit-readlink resolution
 │   ├── oracle.py          # Manifest-relative evaluator (GIV / MF / Conformant / Inconclusive)
 │   └── spec_v1.json       # AEIF invocation record & coverage schema
+├── demo/                  # 30-second side-by-side DEI vs SafeHook v2 terminal demo
+│   └── demo_dei_vs_safehook.py
 ├── safehook/              # Reference enforcement runtimes
 │   ├── safehook_v2.c      # Zero-dependency C Landlock + seccomp-bpf + close_range wrapper
 │   └── safehook.py        # Pure-Python v1 reference baseline

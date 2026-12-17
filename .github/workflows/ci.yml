@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect kernel & Landlock support
+        run: |
+          uname -a
+          gcc --version
+          python3 --version
+
+      - name: Build aeif_tracer and safehook_v2
+        run: make
+
+      - name: Run 8/8 self-contained containment & oracle tests
+        run: python3 tests/run_all.py
+
+      - name: Run interactive DEI vs SafeHook v2 demo (fast mode)
+        run: python3 demo/demo_dei_vs_safehook.py --fast
