@@ -1,0 +1,9 @@
+{
+  "profile": "session_stateful_gate",
+  "authorized_rw_paths": [
+    "/home/user/.claude"
+  ],
+  "allow_network": false,
+  "deny_paths": [],
+  "notes": "Evaluator manifest template (use concrete absolute paths; oracle.py does not expand shell variables)."
+}

@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*.o
+aeif/aeif_tracer
+safehook/safehook_v2

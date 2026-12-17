@@ -1,0 +1,7 @@
+{
+  "profile": "external_pdp_gate",
+  "authorized_rw_paths": [],
+  "allow_network": true,
+  "deny_paths": [],
+  "notes": "Template for hooks querying a remote Policy Decision Point (domain allowlisting is an OS/firewall layer)."
+}

@@ -1,0 +1,7 @@
+{
+  "profile": "stateless_policy_gate",
+  "authorized_rw_paths": [],
+  "allow_network": false,
+  "deny_paths": [],
+  "notes": "Default least-privilege template for pure PreToolUse decision hooks."
+}

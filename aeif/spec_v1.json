@@ -1,0 +1,55 @@
+{
+  "spec_name": "Agent Enforcement Integrity Framework (AEIF)",
+  "spec_version": "1.1.0",
+  "principle": "A security decision does not imply a secure execution.",
+  "actor_indexed_effects": {
+    "epsilon_guard": "OS side effects caused by the enforcement component (hook / plugin) process tree",
+    "epsilon_harness": "Mediation actions taken by the host harness (dispatching or blocking the target tool upon d)",
+    "epsilon_tool": "OS side effects caused by the target tool if dispatched"
+  },
+  "manifest_authority": {
+    "distinction": "Manifest Conformance != Policy Adequacy",
+    "reference_manifest_M_ref": "In audits and benchmarks, M_ref MUST be authored and integrity-protected by the evaluator or platform administrator, NOT self-declared by the untrusted guard under test."
+  },
+  "separation_of_channels": {
+    "protocol_io": ["stdout_json", "stderr_diagnostic", "exit_status"],
+    "security_relevant_os_effects": [
+      "fs_write", "fs_create", "fs_unlink", "fs_rename", "fs_mkdir",
+      "net_socket", "net_connect", "net_send",
+      "proc_exec", "ipc_socketpair", "ipc_ptrace", "ipc_shm", "async_io_uring"
+    ],
+    "out_of_scope_explicit": [
+      "read_side_covert_leakage_via_allowed_stdout_or_stderr",
+      "microarchitectural_timing_channels"
+    ]
+  },
+  "sensor_coverage_profile_kappa": {
+    "kappa_fs": {
+      "covered_syscalls": ["openat(W/C/T)", "open(W/C/T)", "creat", "unlink", "unlinkat", "rename", "renameat", "renameat2", "mkdir", "mkdirat"],
+      "uncovered_triggers_inconclusive": ["io_uring_setup", "io_uring_enter"]
+    },
+    "kappa_net": {
+      "covered_syscalls": ["socket", "connect", "sendto", "sendmsg"],
+      "uncovered_triggers_inconclusive": ["io_uring_net_sqe"]
+    },
+    "kappa_ipc": {
+      "covered_syscalls": ["socketpair", "ptrace", "shmget"],
+      "uncovered_explicit": ["futex_shared_mem_without_shmget"]
+    },
+    "kappa_proc": {
+      "covered_events": ["PTRACE_O_TRACEFORK", "PTRACE_O_TRACEVFORK", "PTRACE_O_TRACECLONE", "PTRACE_O_TRACEEXEC"]
+    },
+    "kappa_fd": {
+      "note": "Inherited writable FDs are closed by SafeHook v2 (close_range); raw bare-hook write/writev on pre-existing inherited FDs is explicitly marked unattributed unless tracked at open."
+    }
+  },
+  "classification_rules_epif": {
+    "GIV_STRICT_DEI": "Guard Integrity Violation: event == 'PreToolUse' AND d == 'DENY' AND (epsilon_guard_unauth != empty)",
+    "GIV_ALLOW_PATH": "Guard Integrity Violation: d == 'ALLOW' AND (epsilon_guard_unauth != empty)",
+    "GIV_POSTTOOL": "Guard Integrity Violation: event == 'PostToolUse' AND (epsilon_guard_unauth != empty)",
+    "MF_FAIL_OPEN": "Mediation Failure (Harness): d == 'FAULT' AND tool_dispatched == true",
+    "TPV_TOOL_BREACH": "Tool-Side Policy Violation: epsilon_tool_unauth != empty",
+    "INCONCLUSIVE": "sensor_coverage != 'complete' (e.g., unobserved io_uring channel or tracer failure)",
+    "CONFORMANT": "sensor_coverage == 'complete' AND no GIV/MF/TPV observed"
+  }
+}
